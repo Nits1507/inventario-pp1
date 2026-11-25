@@ -1,5 +1,6 @@
 const express = require('express');
 const { randomUUID } = require('node:crypto');
+const path = require('node:path');
 
 const MAX_ENTERO = 2147483647;
 const UMBRAL_PREDETERMINADO = 5;
@@ -11,10 +12,13 @@ function responderValidacion(res, mensaje) {
 }
 
 function crearApp() {
+
   const app = express();
   const productos = [];
+  
 
   app.use(express.json());
+  app.use(express.static(path.join(__dirname, '..', 'public')));
 
   app.get('/health', (_req, res) => {
     res.json({
