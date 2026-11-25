@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inventario de equipos</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Inventario de equipos</h1>
+
+    <form id="registro">
+      <h2>Registrar equipo</h2>
+      <label>Nombre <input id="nombre" required></label>
+      <label>Stock <input id="stock" type="number" min="0" max="2147483647" step="1" required></label>
+      <button type="submit">Registrar</button>
+    </form>
+
+    <form id="consulta">
+      <h2>Consultar equipos</h2>
+      <label><input id="solo-stock-bajo" type="checkbox"> Solo stock bajo</label>
+      <label>Umbral <input id="umbral" type="number" min="0" max="2147483647" step="1" value="3" required></label>
+      <button type="submit">Consultar</button>
+    </form>
+
+    <p id="mensaje" role="status"></p>
+    <table>
+      <caption>Equipos registrados</caption>
+      <thead><tr><th scope="col">Nombre</th><th scope="col">Stock</th></tr></thead>
+      <tbody id="equipos"></tbody>
+    </table>
+  </main>
+</body>
+</html>
