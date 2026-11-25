@@ -1,0 +1,16 @@
+name: Verificar runner del laboratorio
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verificar:
+    runs-on: [self-hosted, linux, laboratorio]
+    timeout-minutes: 5
+    steps:
+      - name: Comprobar la VM y Docker
+        run: |
+          hostname
+          systemctl is-active docker
