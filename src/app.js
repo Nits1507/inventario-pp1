@@ -1,12 +1,76 @@
 const express = require('express');
+const { randomUUID } = require('node:crypto');
 
-const app = express();
+const MAX_ENTERO = 2147483647;
+const UMBRAL_PREDETERMINADO = 5;
 
-app.get('/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    revision: process.env.REVISION || 'desconocida',
+function responderValidacion(res, mensaje) {
+  return res.status(400).json({
+    error: { codigo: 'VALIDACION', mensaje },
   });
-});
+}
 
-module.exports = app;
+function crearApp() {
+  const app = express();
+  const productos = [];
+
+  app.use(express.json());
+
+  app.get('/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      revision: process.env.REVISION || 'desconocida',
+    });
+  });
+
+  app.post('/productos', (req, res) => {
+    const { nombre, stock } = req.body ?? {};
+    const nombreLimpio = typeof nombre === 'string' ? nombre.trim() : '';
+
+    if (!nombreLimpio || [...nombreLimpio].length > 100) {
+      return responderValidacion(res, 'El nombre debe tener entre 1 y 100 caracteres.');
+    }
+
+    if (!Number.isInteger(stock) || stock < 0 || stock > MAX_ENTERO) {
+      return responderValidacion(res, 'El stock debe ser un entero entre 0 y 2147483647.');
+    }
+
+    const producto = { id: randomUUID(), nombre: nombreLimpio, stock };
+    productos.push(producto);
+    return res.status(201).json(producto);
+  });
+
+  app.get('/productos', (_req, res) => {
+    res.json(productos);
+  });
+
+  app.get('/productos/stock-bajo', (req, res) => {
+    const valor = req.query.umbral;
+    let umbral = UMBRAL_PREDETERMINADO;
+
+    if (valor !== undefined) {
+      if (typeof valor !== 'string' || !/^(0|[1-9][0-9]*)$/.test(valor)) {
+        return responderValidacion(res, 'El umbral debe ser un entero decimal sin ceros iniciales.');
+      }
+
+      umbral = Number(valor);
+      if (umbral > MAX_ENTERO) {
+        return responderValidacion(res, 'El umbral máximo es 2147483647.');
+      }
+    }
+
+    return res.json(productos.filter((producto) => producto.stock <= umbral));
+  });
+
+  app.use((error, _req, res, next) => {
+    if (error.type === 'entity.parse.failed') {
+      return responderValidacion(res, 'El cuerpo de la solicitud debe ser JSON válido.');
+    }
+    return next(error);
+  });
+
+  return app;
+}
+
+module.exports = crearApp();
+module.exports.crearApp = crearApp;
