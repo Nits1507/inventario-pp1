@@ -4,7 +4,7 @@
 flowchart TD
   UI["Interfaz public/"] -->|HTTP| API["Rutas Express src/app.js"]
   ARR["Arranque src/server.js"] --> API
-  API --> VAL["Validación de nombre, stock y umbral"]
+  API --> VAL["Reglas puras en src/dominio.js"]
   VAL -->|Alta válida| DAT["Arreglo por instancia"]
   API -->|Listado y filtro| DAT
   VAL -->|Rechazo| ERR["Respuesta JSON de error"]

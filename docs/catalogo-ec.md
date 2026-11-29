@@ -6,7 +6,7 @@ La referencia de cada ruta se resuelve con el SHA del candidato y el [manifiesto
 | --- | --- | --- | --- | --- |
 | EC-01 | ERS | `docs/ers.md` | Análisis | Candidato |
 | EC-02 | Diseño y contrato | `docs/diseno-contrato.md` | Análisis | Candidato |
-| EC-03 | App y reglas | `src/app.js` | Implementación | Candidato |
+| EC-03 | App y reglas | `src/app.js`, `src/dominio.js` | Implementación | Candidato |
 | EC-04 | Arranque y puerto | `src/server.js` | Implementación | Candidato |
 | EC-05 | Estructura de interfaz | `public/index.html` | Implementación | Candidato |
 | EC-06 | Comportamiento de UI | `public/app.js` | Implementación | Candidato |
@@ -15,7 +15,7 @@ La referencia de cada ruta se resuelve con el SHA del candidato y el [manifiesto
 | EC-09 | Bloqueo de dependencias | `package-lock.json` | Configuración | Candidato |
 | EC-10 | Versión Node | `.nvmrc` | Configuración | Candidato |
 | EC-11 | Configuración de ejemplo | `.env.example` | Operación | Candidato |
-| EC-12 | Pruebas de API | `test/productos.api.test.js` | Verificación | Candidato |
+| EC-12 | Pruebas de dominio y API | `test/dominio.test.js`, `test/productos.api.test.js` | Verificación | Candidato |
 | EC-13 | Pruebas de integración | `test/integracion.test.js` | Verificación | Candidato |
 | EC-14 | Prueba de interfaz | `test/ui.test.js` | Verificación | Candidato |
 | EC-15 | Prueba de salud | `test/health.test.js` | Verificación | Candidato |

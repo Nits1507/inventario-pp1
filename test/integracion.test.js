@@ -61,3 +61,12 @@ test('Errores JSON y de enrutamiento conservan el inventario', async (t) => {
   assert.equal(lista.status, 200);
   assert.deepEqual(await lista.json(), [router]);
 });
+
+test('La API rechaza formas de umbral que no son un único valor decimal', async (t) => {
+  const url = await iniciarServidor(t);
+  for (const query of ['umbral=1&umbral=2', 'umbral%5B%5D=1', 'umbral=1%0A']) {
+    const respuesta = await fetch(`${url}/productos/stock-bajo?${query}`);
+    assert.equal(respuesta.status, 400, query);
+    assert.equal((await respuesta.json()).error.codigo, 'VALIDACION');
+  }
+});
