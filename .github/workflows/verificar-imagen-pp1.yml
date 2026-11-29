@@ -1,92 +1,78 @@
 name: Comprobación de imagen PP1
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
   push:
-    branches: [ci/validar-imagen-pp1]
+    branches: [develop, main, ci/validar-imagen-pp1]
+
 permissions:
   contents: read
+
 jobs:
   docker-aislado:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       ANTERIOR: 81445af3382497094253b40c384295713e18536e
+      CANDIDATO: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Validar promoción y recuperación en el runner alojado
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm test
+      - name: Verificar el artefacto y la recuperación en Ubuntu alojado
         shell: bash
         run: |
           set -euo pipefail
-          actual=$(git rev-parse HEAD)
-          mkdir evidencia anterior
+          test "$(git rev-parse HEAD)" = "$CANDIDATO"
+          bash scripts/manifiesto.sh "$CANDIDATO" > fuente.sha256
+          mkdir -p artifacts/anterior artifacts/candidato anterior
           git archive "$ANTERIOR" | tar -x -C anterior
-          docker build --build-arg "REVISION=$ANTERIOR" -t pp1-anterior anterior
-          docker build --build-arg "REVISION=$actual" -t pp1-candidato .
-          docker save -o evidencia/imagen-candidato.tar pp1-candidato
-          sha256sum evidencia/imagen-candidato.tar | tee evidencia/image-id.txt
-          printf '%s\n' "$actual" > evidencia/sha.txt
-          docker load -i evidencia/imagen-candidato.tar
-          id=$(docker image inspect --format '{{.Id}}' pp1-candidato)
-          docker image inspect --format '{{.Id}}' pp1-anterior > evidencia/runtime-anterior.txt
-          verificar() {
-            local nombre=$1 puerto=$2 sha=$3 imagen=$4 fase=$5
-            local temporal base http
-            base="http://127.0.0.1:$puerto"
-            temporal=$(mktemp -d)
-            docker run --detach --name "$nombre" --publish "127.0.0.1:$puerto:3000" "$imagen"
-            for intento in {1..30}; do
-              if curl --silent --fail --max-time 2 "$base/health" > "$temporal/health.json"; then break; fi
-              sleep 1
-            done
-            curl --silent --fail --max-time 5 "$base/health" > "$temporal/health.json"
-            http=$(curl --silent --show-error --max-time 5 -o "$temporal/alta.json" -w '%{http_code}' \
-              -H 'Content-Type: application/json' -d '{"nombre":"Router","stock":2}' "$base/productos")
-            test "$http" = 201
-            curl --silent --fail --max-time 5 "$base/productos" > "$temporal/lista.json"
-            curl --silent --fail --max-time 5 "$base/productos/stock-bajo?umbral=3" > "$temporal/umbral3.json"
-            curl --silent --fail --max-time 5 "$base/productos/stock-bajo?umbral=1" > "$temporal/umbral1.json"
-            http=$(curl --silent --show-error --max-time 5 -o "$temporal/rechazo.json" -w '%{http_code}' \
-              -H 'Content-Type: application/json' -d '{"nombre":"Mouse","stock":-1}' "$base/productos")
-            test "$http" = 400
-            curl --silent --fail --max-time 5 "$base/productos" > "$temporal/despues.json"
-            local runtime
-            runtime=$(docker inspect --format '{{.Image}}' "$nombre")
-            python3 - "$temporal" "$sha" "$runtime" "$fase" "$puerto" <<'PY' | tee "evidencia/$fase.json"
-          import json, sys
+          docker build --build-arg "REVISION=$ANTERIOR" \
+            --label "org.opencontainers.image.revision=$ANTERIOR" \
+            -t "inventario-equipos:$ANTERIOR" anterior
+          docker save -o artifacts/anterior/imagen.tar "inventario-equipos:$ANTERIOR"
+          printf '%s\n' "$ANTERIOR" > artifacts/anterior/sha.txt
+          docker image inspect --format '{{.Id}}' "inventario-equipos:$ANTERIOR" > artifacts/anterior/runtime-esperado.txt
+          (cd artifacts/anterior && sha256sum imagen.tar | cut -d ' ' -f 1 > image-id.txt)
+          bash scripts/empaquetar.sh artifacts/candidato "$CANDIDATO"
+          docker image rm "inventario-equipos:$CANDIDATO"
+          RECIBOS_DIR=receipts/aislado bash scripts/desplegar.sh staging artifacts/candidato "$GITHUB_RUN_ID" imagen-main "$CANDIDATO"
+          RECIBOS_DIR=receipts/aislado bash scripts/desplegar.sh produccion artifacts/candidato "$GITHUB_RUN_ID" imagen-main "$CANDIDATO"
+          RECIBOS_DIR=receipts/recuperacion bash scripts/desplegar.sh produccion artifacts/anterior "$GITHUB_RUN_ID" imagen-main "$ANTERIOR"
+          RECIBOS_DIR=receipts/restauracion bash scripts/desplegar.sh produccion artifacts/candidato "$GITHUB_RUN_ID" imagen-main "$CANDIDATO"
+          python3 - <<'PY'
+          import json
           from pathlib import Path
-          carpeta, sha, runtime, fase, puerto = sys.argv[1:]
-          def leer(nombre):
-              return json.loads((Path(carpeta) / (nombre + ".json")).read_text())
-          salud = leer("health")
-          router = leer("alta")
-          assert salud["status"] == "ok" and salud["revision"] == sha
-          assert router["nombre"] == "Router" and router["stock"] == 2
-          assert router in leer("lista") and router in leer("umbral3")
-          assert router not in leer("umbral1")
-          assert leer("rechazo")["error"]["codigo"] == "VALIDACION"
-          assert leer("lista") == leer("despues")
-          print(json.dumps({"fase": fase, "sha": sha, "puerto": int(puerto),
-                            "runtime_image_id": runtime, "alta": 201, "rechazo": 400,
-                            "umbral_3": True, "umbral_1": False, "sin_mutacion": True}))
+          base = Path("receipts/aislado")
+          staging = json.loads(next(base.glob("recibo-staging-*.json")).read_text())
+          produccion = json.loads(next(base.glob("recibo-produccion-*.json")).read_text())
+          for clave in ("run_id", "sha", "artefacto", "image_id", "runtime_image_id"):
+              assert staging[clave] == produccion[clave], clave
           PY
-            rm -rf -- "$temporal"
-          }
-          verificar pp1-staging 3001 "$actual" pp1-candidato staging-aislado
-          verificar pp1-produccion 3002 "$actual" pp1-candidato produccion-aislada
-          test "$(docker inspect --format '{{.Image}}' pp1-staging)" = "$id"
-          test "$(docker inspect --format '{{.Image}}' pp1-produccion)" = "$id"
-          docker rm -f pp1-produccion
-          verificar pp1-produccion 3002 "$ANTERIOR" pp1-anterior rollback-aislado
-          docker rm -f pp1-produccion
-          verificar pp1-produccion 3002 "$actual" pp1-candidato restauracion-aislada
-          test "$(docker inspect --format '{{.Image}}' pp1-produccion)" = "$id"
       - uses: actions/upload-artifact@v4
         with:
-          name: evidencia-imagen-pp1
-          path: evidencia/
+          name: evidencia-ubuntu-aislado
+          path: |
+            fuente.sha256
+            receipts/**/*.json
           if-no-files-found: error
-          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: imagen-main
+          path: artifacts/candidato/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        with:
+          name: imagen-develop
+          path: artifacts/candidato/
+          if-no-files-found: error
+          retention-days: 30
