@@ -1,0 +1,9 @@
+# Plan de Gestión de la Configuración · PP1
+
+- **Identificación.** El [catálogo](catalogo-ec.md) asigna responsables por rol. Cada candidato se identifica con SHA completo, manifiesto de rutas y huellas, ejecución de CI y decisión documentada.
+- **Responsables.** El equipo tiene cuatro integrantes. Rotar semanalmente análisis/configuración, implementación, verificación y documentación/operación. Una persona distinta del autor compara requisitos, cambios y pruebas, y revisa el último SHA de cada PR. Cada integrante declara su aporte con evidencia verificable.
+- **Versionado.** Mantener `feature/registro-equipos`, `develop` y `main`. El histórico incluye infraestructura mínima y tres avances. Tras revisar el candidato e integrar a `develop`, validar staging. Abrir PR a `main`, revisar el SHA y usar **Create a merge commit**. Después de promoción y restauración, sincronizar `main` a `develop` vía PR si hay diferencias o `git merge --ff-only origin/main` si solo falta el commit de fusión. Conservar `develop`.
+- **Cambios.** Registrar necesidad, categoría, EC, impacto, autorización y regresión. Conservar historial previo en Git y las imágenes que correspondan. Separar el registro del cambio de su aprobación y de la aprobación de línea base.
+- **Acceso.** Archivos de ejemplo con valores de laboratorio. Configuración sensible mediante variables o secretos de entorno administrados. Excluir caches, dependencias instaladas y credenciales del repositorio y de la entrega.
+- **Identificación de artefactos.** Ubicar la ejecución exitosa del push a `main` por número y SHA. Descargar esa imagen una vez y comparar el mismo digest canónico en las dos promociones. Retener también el artefacto aprobado anterior para recuperación.
+- **Cierre.** Revisar manifiesto y EC, conservar evidencias y registrar pendientes en el [acta](acta-LB-PP1.md). Las fechas oficiales de Moodle las administra la asignatura.
