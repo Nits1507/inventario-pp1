@@ -1,0 +1,78 @@
+name: Comprobación de imagen PP1
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main, ci/validar-imagen-pp1]
+
+permissions:
+  contents: read
+
+jobs:
+  docker-aislado:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ANTERIOR: 81445af3382497094253b40c384295713e18536e
+      CANDIDATO: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm test
+      - name: Verificar el artefacto y la recuperación en Ubuntu alojado
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATO"
+          bash scripts/manifiesto.sh "$CANDIDATO" > fuente.sha256
+          mkdir -p artifacts/anterior artifacts/candidato anterior
+          git archive "$ANTERIOR" | tar -x -C anterior
+          docker build --build-arg "REVISION=$ANTERIOR" \
+            --label "org.opencontainers.image.revision=$ANTERIOR" \
+            -t "inventario-equipos:$ANTERIOR" anterior
+          docker save -o artifacts/anterior/imagen.tar "inventario-equipos:$ANTERIOR"
+          printf '%s\n' "$ANTERIOR" > artifacts/anterior/sha.txt
+          docker image inspect --format '{{.Id}}' "inventario-equipos:$ANTERIOR" > artifacts/anterior/runtime-esperado.txt
+          (cd artifacts/anterior && sha256sum imagen.tar | cut -d ' ' -f 1 > image-id.txt)
+          bash scripts/empaquetar.sh artifacts/candidato "$CANDIDATO"
+          docker image rm "inventario-equipos:$CANDIDATO"
+          RECIBOS_DIR=receipts/aislado bash scripts/desplegar.sh staging artifacts/candidato "$GITHUB_RUN_ID" imagen-main "$CANDIDATO"
+          RECIBOS_DIR=receipts/aislado bash scripts/desplegar.sh produccion artifacts/candidato "$GITHUB_RUN_ID" imagen-main "$CANDIDATO"
+          RECIBOS_DIR=receipts/recuperacion bash scripts/desplegar.sh produccion artifacts/anterior "$GITHUB_RUN_ID" imagen-main "$ANTERIOR"
+          RECIBOS_DIR=receipts/restauracion bash scripts/desplegar.sh produccion artifacts/candidato "$GITHUB_RUN_ID" imagen-main "$CANDIDATO"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          base = Path("receipts/aislado")
+          staging = json.loads(next(base.glob("recibo-staging-*.json")).read_text())
+          produccion = json.loads(next(base.glob("recibo-produccion-*.json")).read_text())
+          for clave in ("run_id", "sha", "artefacto", "image_id", "runtime_image_id"):
+              assert staging[clave] == produccion[clave], clave
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-ubuntu-aislado
+          path: |
+            fuente.sha256
+            receipts/**/*.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: imagen-main
+          path: artifacts/candidato/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        with:
+          name: imagen-develop
+          path: artifacts/candidato/
+          if-no-files-found: error
+          retention-days: 30
